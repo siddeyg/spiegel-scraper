@@ -1,0 +1,48 @@
+--- a/spiegel_scraper/comments.py
++++ b/spiegel_scraper/comments.py
+@@ -2,7 +2,7 @@ from collections import defaultdict
+
+ import requests
+
+-from spiegel_scraper.constants import TALK_ENDPOINT_URL
++from spiegel_scraper.constants import TALK_ENDPOINT_URL, DEFAULT_HEADERS
+
+
+ def by_article_id(article_id: str, page_size_limit: int = 1000):
+@@ -53,13 +53,27 @@ def by_article_id(article_id: str, page_size_limit: int = 1000):
+     comments = []
+     cursor = None
+     while True:
+-        resp = requests.post(TALK_ENDPOINT_URL, json={'query': query, 'variables': {
+-            'assetId': article_id,
+-            'cursor': cursor,
+-            'limit': page_size_limit,
+-        }})
+-
+-        data = resp.json()['data']
++        try:
++            resp = requests.post(
++                TALK_ENDPOINT_URL,
++                json={
++                    'query': query,
++                    'variables': {
++                        'assetId': article_id,
++                        'cursor': cursor,
++                        'limit': page_size_limit,
++                    }
++                },
++                headers=DEFAULT_HEADERS,
++                timeout=30
++            )
++            resp.raise_for_status()
++        except requests.Timeout:
++            raise RuntimeError(f"Timeout while fetching comments for article {article_id}")
++        except requests.HTTPError as e:
++            raise RuntimeError(f"HTTP error {e.response.status_code} while fetching comments")
++        except requests.RequestException as e:
++            raise RuntimeError(f"Network error while fetching comments: {e}")
++
++        data = resp.json().get('data', {})
+         comments_data = data['asset']['comments']
+         comments.extend(comments_data['nodes'])
+         cursor = comments_data['endCursor']

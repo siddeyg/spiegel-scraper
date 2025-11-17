@@ -1,0 +1,44 @@
+--- a/spiegel_scraper/archive.py
++++ b/spiegel_scraper/archive.py
+@@ -3,6 +3,7 @@ import re
+
+ import dateparser
+ import requests
+ import lxml.html
+ import tldextract
++from spiegel_scraper.constants import DEFAULT_HEADERS
+
+
+ def by_date(date: dt.date):
+@@ -13,14 +14,26 @@ def by_date(date: dt.date):
+
+ def html_by_date(date: dt.date):
+     archive_url = f'https://www.spiegel.de/nachrichtenarchiv/artikel-{date.strftime("%d.%m.%Y")}.html'
+-    resp = requests.get(archive_url)
+-    return resp.text
++    try:
++        resp = requests.get(archive_url, headers=DEFAULT_HEADERS, timeout=30)
++        resp.raise_for_status()
++        return resp.text
++    except requests.Timeout:
++        raise RuntimeError(f"Timeout while fetching archive for {date}")
++    except requests.HTTPError as e:
++        if e.response.status_code == 404:
++            raise ValueError(f"No archive found for {date}")
++        else:
++            raise RuntimeError(f"HTTP error {e.response.status_code} while fetching archive")
++    except requests.RequestException as e:
++        raise RuntimeError(f"Network error while fetching archive: {e}")
+
+
+ def scrape_html(html: str):
+     doc = lxml.html.fromstring(html)
+     url = doc.xpath('string(//link[@rel="canonical"]/@href)')
+-    date_string = re.search(r'/artikel-(\d{2}\.\d{2}\.\d{4})\.html$', url)[1]
++    date_match = re.search(r'/artikel-(\d{2}\.\d{2}\.\d{4})\.html$', url)
++    if not date_match:
++        raise ValueError(f"Could not extract date from archive URL: {url}")
++    date_string = date_match.group(1)
+     timestamp = dt.datetime.strptime(date_string, '%d.%m.%Y')
+
+     articles = []

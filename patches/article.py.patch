@@ -1,0 +1,77 @@
+--- a/spiegel_scraper/article.py
++++ b/spiegel_scraper/article.py
+@@ -3,6 +3,7 @@ import re
+
+ import lxml.html
+ import requests
++from spiegel_scraper.constants import DEFAULT_HEADERS
+
+
+ def by_url(article_url: str):
+@@ -11,13 +12,49 @@ def by_url(article_url: str):
+
+
+ def html_by_url(article_url: str):
+-    return requests.get(article_url).text
++    try:
++        resp = requests.get(article_url, headers=DEFAULT_HEADERS, timeout=30)
++        resp.raise_for_status()
++        return resp.text
++    except requests.Timeout:
++        raise RuntimeError(f"Timeout while fetching article: {article_url}")
++    except requests.HTTPError as e:
++        if e.response.status_code == 404:
++            raise ValueError(f"Article not found: {article_url}")
++        else:
++            raise RuntimeError(f"HTTP error {e.response.status_code}: {article_url}")
++    except requests.RequestException as e:
++        raise RuntimeError(f"Network error while fetching article: {e}")
+
+
+ def scrape_html(article_html: str):
+     doc = lxml.html.fromstring(article_html)
+
+-    ld_content = doc.xpath('string(//script[@type="application/ld+json"]/text())')
+-    ld = json.loads(ld_content)
+-    ld_by_type = {ld_entry['@type']: ld_entry for ld_entry in ld}
+-    news_ld = ld_by_type['NewsArticle']
++    # Extract and validate JSON-LD
++    ld_content = doc.xpath('string(//script[@type="application/ld+json"]/text())')
++    if not ld_content:
++        raise ValueError("No JSON-LD data found in article HTML")
++
++    try:
++        ld = json.loads(ld_content)
++    except json.JSONDecodeError as e:
++        raise ValueError(f"Invalid JSON-LD format: {e}")
++
++    if not isinstance(ld, list):
++        raise ValueError("JSON-LD is not a list")
++
++    ld_by_type = {ld_entry.get('@type'): ld_entry for ld_entry in ld if '@type' in ld_entry}
++
++    if 'NewsArticle' not in ld_by_type:
++        raise ValueError("No NewsArticle found in JSON-LD")
++
++    news_ld = ld_by_type['NewsArticle']
++
++    # Extract and validate settings JSON
++    settings_content = doc.xpath('string(//script[@type="application/settings+json"]/text())')
++    if not settings_content:
++        raise ValueError("No settings JSON found in article HTML")
++
++    try:
++        settings = json.loads(settings_content)
++    except json.JSONDecodeError as e:
++        raise ValueError(f"Invalid settings JSON format: {e}")
++
++    # Validate nested structure
++    if 'editorial' not in settings:
++        raise ValueError("Missing 'editorial' key in settings JSON")
++    if 'info' not in settings['editorial']:
++        raise ValueError("Missing 'info' key in editorial settings")
+
+-    settings = json.loads(doc.xpath('string(//script[@type="application/settings+json"]/text())'))
+     info = settings['editorial']['info']
+
+     text_node_selector = \

@@ -1,0 +1,12 @@
+--- a/spiegel_scraper/constants.py
++++ b/spiegel_scraper/constants.py
+@@ -1 +1,7 @@
+ TALK_ENDPOINT_URL = 'https://prod.talk.spiegel.de/api/v1/graph/ql'
++
++# User-Agent for respectful scraping
++USER_AGENT = 'spiegel-scraper/1.1.1 (https://github.com/ietz/spiegel-scraper)'
++
++# Default request headers
++DEFAULT_HEADERS = {
++    'User-Agent': USER_AGENT,
++}
